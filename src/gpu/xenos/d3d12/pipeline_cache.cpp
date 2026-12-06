@@ -700,7 +700,8 @@ void PipelineCache::EndSubmission() {
   }
   if (!creation_threads_.empty() &&
       !command_processor_.GetXenosSettings().async_shader_compilation.Get()) {
-    CreateQueuedPipelinesOnProcessorThread();
+    [[maybe_unused]] size_t created_count = CreateQueuedPipelinesOnProcessorThread();
+    REX_PERF_ADD("pipelines_created_on_gpu_thread", static_cast<i64>(created_count));
     bool await_creation_completion_event;
     {
       std::lock_guard<std::mutex> lock(creation_request_lock_);
@@ -842,9 +843,7 @@ bool PipelineCache::ConfigurePipeline(
     u32 bound_depth_and_color_render_target_bits,
     const u32* bound_depth_and_color_render_target_formats, void** pipeline_handle_out,
     ID3D12RootSignature** root_signature_out) {
-#if REXGPU_FINE_GRAINED_DRAW_SCOPES
   REX_PROFILE_SCOPE("gpu");
-#endif  // REXGPU_FINE_GRAINED_DRAW_SCOPES
 
   REX_ASSERT(pipeline_handle_out != nullptr);
   REX_ASSERT(root_signature_out != nullptr);
@@ -966,7 +965,11 @@ bool PipelineCache::ConfigurePipeline(
     }
     creation_request_cond_.notify_one();
   } else {
-    new_pipeline->state.store(CreateD3D12Pipeline(runtime_description), std::memory_order_release);
+    ID3D12PipelineState* state = CreateD3D12Pipeline(runtime_description);
+    if (state) {
+      REX_PERF_INC("pipelines_created_on_gpu_thread");
+    }
+    new_pipeline->state.store(state, std::memory_order_release);
   }
 
   if (storage_.pipeline_file.is_open()) {
@@ -2649,7 +2652,7 @@ ID3D12PipelineState* PipelineCache::CreateD3D12Pipeline(
     state_desc.BlendState.IndependentBlendEnable = TRUE;
     const bool alpha_blend_factor_supported =
         command_processor_.GetD3D12Provider().IsAlphaBlendFactorSupported();
-    const D3D12_BLEND kBlendFactorMap[] = {
+    static const D3D12_BLEND kBlendFactorMap[] = {
         D3D12_BLEND_ZERO,
         D3D12_BLEND_ONE,
         D3D12_BLEND_SRC_COLOR,
@@ -2918,8 +2921,9 @@ void PipelineCache::CreationThread(size_t thread_index) {
   }
 }
 
-void PipelineCache::CreateQueuedPipelinesOnProcessorThread() {
+size_t PipelineCache::CreateQueuedPipelinesOnProcessorThread() {
   REX_ASSERT(!creation_threads_.empty());
+  size_t created_count = 0;
   while (true) {
     Pipeline* pipeline_to_create;
     {
@@ -2935,9 +2939,13 @@ void PipelineCache::CreateQueuedPipelinesOnProcessorThread() {
       pipeline_to_create->state.store(nullptr, std::memory_order_release);
       continue;
     }
-    pipeline_to_create->state.store(CreateD3D12Pipeline(runtime_description),
-                                    std::memory_order_release);
+    ID3D12PipelineState* state = CreateD3D12Pipeline(runtime_description);
+    if (state) {
+      ++created_count;
+    }
+    pipeline_to_create->state.store(state, std::memory_order_release);
   }
+  return created_count;
 }
 
 }  // namespace rex::gpu::d3d12

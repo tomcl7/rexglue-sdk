@@ -91,6 +91,10 @@ Every program has these settings. Declared by `PerfSettings` in `rexbase`.
 |---|---|---|---|---|
 | `perf.profiler` | `bool` | `false` | init only | Start Tracy at startup. Needs a build with Tracy. |
 | `perf.alloc_stack_depth` | `i32` | `0` |  | Stack frames Tracy captures per allocation. 0 to 32. |
+| `perf.counters_csv` | `path` | `""` | init only | Write the per frame counters CSV to this file while the title runs. Leave it empty to write none. Works in Debug and RelWithDebInfo builds. Never written to the config file. See [Counters CSV](../running-benchmarks.md#counters-csv). |
+| `perf.exit_after_seconds` | `f64` | `0.0` | init only | End the program with exit code 0 this many seconds after the first frame. Leave it at 0 for no limit. 0.0 to 86400.0. Works in Debug and RelWithDebInfo builds. Never written to the config file. |
+| `perf.exit_after_frames` | `u32` | `0` | init only | End the program with exit code 0 after this many frames. Leave it at 0 for no limit. 0 to 100000000. Works in Debug and RelWithDebInfo builds. Never written to the config file. |
+| `perf.gpu_timing` | `bool` | `false` | init only | Measure the GPU busy time of each frame with timestamp queries. Works in Debug and RelWithDebInfo builds. Never written to the config file. See [Counters](../running-benchmarks.md#counters). |
 
 ### apu
 

@@ -1,6 +1,7 @@
 #include <rex/init.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
 #include <memory>
 #include <string>
@@ -39,6 +40,8 @@ struct InitState {
   bool timer_resolution = false;
   bool stopped = false;
   bool unloaded = false;
+  std::filesystem::path counters_csv;
+  bool perf_warned = false;
 };
 
 InitState g_state;
@@ -206,6 +209,25 @@ Result<void> StartRun(const Config& config, bool first_run) {
   if (GetPerfSettings().profiler.Get()) {
     platform::Profiler::Startup();
   }
+#ifdef REXGLUE_ENABLE_PERF_COUNTERS
+  platform::detail::ResetRunLimit();
+  if (const auto csv = GetPerfSettings().counters_csv.Get(); csv != g_state.counters_csv) {
+    platform::SetCSVLogPath(csv);
+    g_state.counters_csv = csv;
+  }
+#else
+  if (!g_state.perf_warned &&
+      (!GetPerfSettings().counters_csv.Get().empty() ||
+       GetPerfSettings().exit_after_seconds.Get() > 0 ||
+       GetPerfSettings().exit_after_frames.Get() > 0 || GetPerfSettings().gpu_timing.Get())) {
+    g_state.perf_warned = true;
+    REXLOG_WARN(
+        "perf: perf.counters_csv, perf.exit_after_seconds, perf.exit_after_frames and "
+        "perf.gpu_timing need a build with perf counters. Release writes no CSV, does not stop "
+        "the run and measures no GPU time");
+  }
+#endif
+
   if (auto started = group.Init(); !started) {
     Error error = started.error();
     error.message += load_errors;
@@ -263,6 +285,7 @@ void Shutdown() {
   platform::detail::ShutdownTimerQueue();
   StopModules();
   g_state.alloc_stack_depth_watch.Reset();
+  platform::CloseCSV();
   platform::UninstallCrashReporter();
   for (const std::string& notice : GetProcessSettingsControl().TakeNotices()) {
     REXLOG_WARN("{}", notice);
@@ -273,6 +296,8 @@ void Shutdown() {
   g_state.core_modules.clear();
   g_state.core_code_modules.clear();
   g_state.core_mark = 0;
+  g_state.counters_csv.clear();
+  g_state.perf_warned = false;
   g_state.live = false;
   g_state.stopped = false;
   g_state.unloaded = false;

@@ -24,6 +24,7 @@
 #include <rex/init.h>
 #include <rex/logging/logger.h>
 #include <rex/module.h>
+#include <rex/platform/perf.h>
 #include <rex/setting.h>
 #include <rex/settings_registry.h>
 
@@ -241,6 +242,51 @@ REX_TEST_CASE("a setting value and the log file survive UnloadToCore", "[base][i
   CHECK(rex::test::ReadText(before.front()).find(marker) != std::string::npos);
   rex::Shutdown();
 }
+
+#ifdef REX_TEST_PERF_COUNTERS_BUILD
+REX_TEST_CASE("a reload keeps the counters CSV open and its run info", "[base]") {
+  const rex::test::TempFolder folder;
+  const std::filesystem::path csv = folder.path / "counters.csv";
+  CoreModule core;
+  rex::Config config;
+  config.core_code_modules = {&core};
+  REQUIRE(rex::Init(config));
+  rex::UnloadToCore();
+  REQUIRE(REX_SETTINGS().SetText("perf.counters_csv", csv.string()));
+  REQUIRE(rex::Init(config));
+  rex::platform::SetRunInfo("kept_key", "1");
+  for (int i = 0; i < 2; ++i) {
+    rex::platform::ResetFrameCounters();
+    rex::platform::WriteCSVFrame();
+  }
+  rex::UnloadToCore();
+  REQUIRE(rex::Init(config));
+  for (int i = 0; i < 2; ++i) {
+    rex::platform::ResetFrameCounters();
+    rex::platform::WriteCSVFrame();
+  }
+  rex::platform::SetRunInfo("closed_key", "1");
+  rex::Shutdown();
+
+  std::vector<std::string> lines;
+  const std::string text = rex::test::ReadText(csv);
+  for (size_t start = 0; start < text.size();) {
+    const size_t end = text.find('\n', start);
+    lines.push_back(text.substr(start, end == std::string::npos ? end : end - start));
+    start = end == std::string::npos ? text.size() : end + 1;
+  }
+  REQUIRE(lines.size() == 5);
+  CHECK(lines[0].starts_with("frame_index,"));
+  for (size_t row = 1; row < lines.size(); ++row) {
+    CHECK(lines[row].starts_with(std::to_string(row - 1) + ","));
+  }
+  std::filesystem::path info = csv;
+  info += ".info";
+  const std::string info_text = rex::test::ReadText(info);
+  CHECK(info_text.find("kept_key") != std::string::npos);
+  CHECK(info_text.find("closed_key") != std::string::npos);
+}
+#endif
 
 REX_TEST_CASE("UnloadToCore lifts the init-only freeze", "[base][init]") {
   CoreModule core;

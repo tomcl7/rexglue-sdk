@@ -43,7 +43,7 @@ A trait after the help text in `REX_SETTING` limits the values or changes when a
 | `kInitOnly` | Refuses writes once the systems have started. | `apu.driver` selects the audio driver module, which loads during startup. |
 | `kLockedInGame` | Refuses writes while a game runs. | `kernel.user_language` and `runtime.title_memory_mb` are read when the game loads. |
 | `kNoSave` | Excludes the value from the config file. | `app.name` is set by the `App` constructor on every start. |
-| `kDebugOnly` | Hides the setting from the settings overlay outside Debug builds. | A switch that helps only while you debug your own code. No SDK setting uses it. |
+| `kDebugOnly` | Hides the setting from the settings overlay outside Debug builds. | `perf.counters_csv`, a switch for measuring the SDK. |
 | `kKeyChord` | Makes the settings overlay capture the value from the keyboard. | `ui.bind.console` is the key that opens the console overlay, `Backtick` by default. |
 
 See [When a Setting Can Change](#when-a-setting-can-change) for the exact points where `kRequiresRestart`, `kInitOnly` and `kLockedInGame` take effect.
